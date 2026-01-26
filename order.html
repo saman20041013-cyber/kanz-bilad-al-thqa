@@ -1,3 +1,234 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سیستەمی داواکاری مۆبایل</title>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+    :root {
+        --primary: #2c3e50;
+        --success: #27ae60;
+        --edit: #f39c12;
+        --danger: #e74c3c;
+    }
+
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: #f8f9fa;
+        margin: 0;
+        padding: 10px;
+        direction: rtl;
+    }
+
+    .main-container {
+        max-width: 100%;
+        background: #fff;
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    h3 { text-align: center; color: var(--primary); font-size: 1.2rem; }
+
+    .customer-info-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .info-group { display: flex; flex-direction: column; }
+
+    label { font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #444; }
+
+    input, textarea, select {
+        padding: 12px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        font-size: 16px; /* ڕێگری لە زوومکردنی ئۆتۆماتیکی مۆبایل */
+    }
+
+    .add-product-box {
+        background: #f1f3f5;
+        padding: 15px;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+
+    .inputs-row { display: flex; gap: 8px; }
+    .inputs-row div { flex: 1; }
+
+    .btn-add {
+        background: var(--primary);
+        color: white;
+        padding: 14px;
+        border: none;
+        border-radius: 8px;
+        font-weight: bold;
+        cursor: pointer;
+        width: 100%;
+    }
+
+    .table-container { overflow-x: auto; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; min-width: 450px; }
+    th, td { padding: 10px; border: 1px solid #eee; text-align: center; font-size: 14px; }
+    th { background: #eee; }
+
+    .action-buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+    .btn-pdf { background: var(--success); color: white; padding: 15px; border-radius: 8px; border: none; font-weight: bold; font-size: 16px; }
+    .btn-reset { background: #7f8c8d; color: white; padding: 12px; border-radius: 8px; border: none; }
+
+    .btn-edit { background: var(--edit); color: white; border: none; padding: 6px 10px; border-radius: 4px; }
+    .btn-del { background: var(--danger); color: white; border: none; padding: 6px 10px; border-radius: 4px; }
+
+    .no-print { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="main-container" id="content-to-export">
+    <h3>👤 زانیارییەکان و لیست</h3>
+
+    <div class="customer-info-section">
+        <div class="info-group">
+            <label>ناوی کڕیار</label>
+            <input type="text" id="cname" placeholder="...">
+        </div>
+        <div class="info-group">
+            <label>ژمارەی تەلەفۆن</label>
+            <input type="tel" id="cphone">
+        </div>
+        <div class="info-group">
+            <label>ناونیشان</label>
+            <input type="text" id="address">
+        </div>
+        <div class="info-group">
+            <label>تێبینی و داشکاندنی گشتی</label>
+            <textarea id="note" rows="2"></textarea>
+        </div>
+    </div>
+
+    <div class="add-product-box" id="input-area">
+        <div class="inputs-row">
+            <div style="flex: 2;">
+                <label>کۆد</label>
+                <input type="text" id="code">
+            </div>
+            <div>
+                <label>بڕ</label>
+                <input type="number" id="qty">
+            </div>
+            <div>
+                <label>داشکاندن</label>
+                <input type="text" id="discount" value="0">
+            </div>
+        </div>
+        <button type="button" class="btn-add" id="add-update-btn" onclick="addOrUpdateRow()">➕ زیادکردن بۆ لیست</button>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>کۆد</th>
+                    <th>بڕ</th>
+                    <th>داشکاندن</th>
+                    <th class="action-col">کردار</th>
+                </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="action-buttons">
+    <button type="button" class="btn-pdf" onclick="makePDF()">📄 داگرتنی PDF</button>
+    <button type="button" class="btn-reset" onclick="resetForm()">🔄 سڕینەوەی هەموو</button>
+</div>
+
+<script>
+let editingRow = null;
+
+function addOrUpdateRow() {
+    var code = document.getElementById("code").value.trim();
+    var qty = document.getElementById("qty").value.trim();
+    var discount = document.getElementById("discount").value.trim() || "0";
+
+    if (code === "" || qty === "") {
+        alert("تکایە کۆد و بڕ پڕ بکەرەوە");
+        return;
+    }
+
+    if (editingRow) {
+        // Update existing row
+        editingRow.cells[0].innerText = code;
+        editingRow.cells[1].innerText = qty;
+        editingRow.cells[2].innerText = discount;
+        editingRow = null;
+        document.getElementById("add-update-btn").innerText = "➕ زیادکردن بۆ لیست";
+    } else {
+        // Add new row
+        var tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${code}</td>
+            <td>${qty}</td>
+            <td>${discount}</td>
+            <td class="action-col">
+                <button class="btn-edit" onclick="editRow(this)">✏️</button>
+                <button class="btn-del" onclick="this.parentElement.parentElement.remove()">✖️</button>
+            </td>`;
+        document.getElementById("rows").appendChild(tr);
+    }
+
+    document.getElementById("code").value = "";
+    document.getElementById("qty").value = "";
+    document.getElementById("discount").value = "0";
+}
+
+function editRow(btn) {
+    editingRow = btn.parentElement.parentElement;
+    document.getElementById("code").value = editingRow.cells[0].innerText;
+    document.getElementById("qty").value = editingRow.cells[1].innerText;
+    document.getElementById("discount").value = editingRow.cells[2].innerText;
+    document.getElementById("add-update-btn").innerText = "🔄 نوێکردنەوە";
+    window.scrollTo(0, document.getElementById("input-area").offsetTop - 20);
+}
+
+function makePDF() {
+    var cname = document.getElementById("cname").value.trim();
+    if (cname === "") { alert("تکایە ناوی کڕیار بنووسە"); return; }
+
+    document.getElementById('input-area').classList.add('no-print');
+    document.querySelectorAll('.action-col').forEach(el => el.classList.add('no-print'));
+
+    var element = document.getElementById('content-to-export');
+    html2pdf().set({
+        margin: 10,
+        filename: 'Order_' + cname + '.pdf',
+        html2canvas: { scale: 2 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(element).save().then(() => {
+        document.getElementById('input-area').classList.remove('no-print');
+        document.querySelectorAll('.action-col').forEach(el => el.classList.remove('no-print'));
+    });
+}
+
+function resetForm() {
+    if (confirm("دڵنیای لە سڕینەوە؟")) {
+        location.reload();
+    }
+}
+</script>
+
+</body>
+</html>
 
    
+
